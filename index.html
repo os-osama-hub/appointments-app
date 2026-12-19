@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام حجز المواعيد</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: Tahoma, Arial, sans-serif;
+      background: #f2f5f9;
+      margin: 0;
+      padding: 20px;
+      color: #222;
+    }
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      background: #fff;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    }
+    h1 { text-align: center; color: #1e5aa8; margin-top: 0; }
+    h2 { color: #1e5aa8; font-size: 1.1rem; }
+    input, textarea {
+      width: 100%;
+      padding: 10px;
+      margin: 6px 0 12px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-family: inherit;
+    }
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #1e5aa8;
+      color: #fff;
+      font-size: 1rem;
+      cursor: pointer;
+      margin-left: 6px;
+    }
+    button.secondary { background: #6c757d; }
+    .msg { color: #c0392b; min-height: 20px; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; }
+    .appointment {
+      border: 1px solid #e1e6ee;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      background: #fafcff;
+    }
+    .appointment strong { color: #1e5aa8; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>نظام حجز المواعيد</h1>
+
+    <!-- ===== authBox: الدخول وإنشاء حساب ===== -->
+    <div id="authBox">
+      <h2>تسجيل الدخول / حساب جديد</h2>
+      <input type="email" id="email" placeholder="البريد الإلكتروني" />
+      <input type="password" id="password" placeholder="كلمة المرور (6 أحرف على الأقل)" />
+      <button id="loginBtn">دخول</button>
+      <button id="signupBtn" class="secondary">إنشاء حساب</button>
+      <p class="msg" id="authMsg"></p>
+    </div>
+
+    <!-- ===== appBox: المواعيد (تظهر بعد الدخول) ===== -->
+    <div id="appBox" class="hidden">
+      <div class="top-bar">
+        <span id="userEmail"></span>
+        <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
+      </div>
+
+      <h2>حجز موعد جديد</h2>
+      <input type="text" id="apptTitle" placeholder="سبب الموعد (مثلاً: مراجعة، استشارة)" />
+      <input type="date" id="apptDate" />
+      <input type="time" id="apptTime" />
+      <textarea id="apptNotes" rows="2" placeholder="ملاحظات (اختياري)"></textarea>
+      <button id="addBtn">حجز الموعد</button>
+      <p class="msg" id="appMsg"></p>
+
+      <h2>مواعيدي</h2>
+      <div id="appointmentsList"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+      signOut, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, collection, addDoc, query, where, onSnapshot, serverTimestamp
+      // للتعديل والحذف لاحقاً: doc, updateDoc, deleteDoc
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // ===== firebaseConfig: إعدادات الربط مع مشروع Firebase =====
+    const firebaseConfig = {
+      apiKey: "AIzaSyCIPrEV6JqmhYy__QrV4jqscsvXvjLdHeE",
+      authDomain: "project-99fe1.firebaseapp.com",
+      projectId: "project-99fe1",
+      storageBucket: "project-99fe1.firebasestorage.app",
+      messagingSenderId: "120643937964",
+      appId: "1:120643937964:web:db75503027204e35486109"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const $ = (id) => document.getElementById(id);
+    let unsubscribe = null; // لإيقاف متابعة المواعيد عند الخروج
+
+    // ===== رسائل أخطاء واضحة بالعربي =====
+    function errorText(code) {
+      const map = {
+        "auth/invalid-email": "البريد الإلكتروني غير صحيح.",
+        "auth/weak-password": "كلمة المرور لازم تكون 6 أحرف أو أكثر.",
+        "auth/email-already-in-use": "هذا البريد مسجّل مسبقاً، استخدم زر الدخول.",
+        "auth/invalid-credential": "البريد أو كلمة المرور غير صحيحة.",
+        "auth/wrong-password": "كلمة المرور غير صحيحة.",
+        "auth/user-not-found": "لا يوجد حساب بهذا البريد.",
+        "auth/unauthorized-domain": "الدومين غير مضاف في Authorized Domains.",
+        "auth/operation-not-allowed": "فعّل Email/Password من Authentication.",
+        "permission-denied": "لا توجد صلاحية، تأكد من الـ Security Rules ومن تسجيل الدخول."
+      };
+      return map[code] || ("حدث خطأ: " + code);
+    }
+
+    // ===== إنشاء حساب =====
+    $("signupBtn").onclick = async () => {
+      $("authMsg").textContent = "";
+      try {
+        await createUserWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+      } catch (e) {
+        $("authMsg").textContent = errorText(e.code);
+      }
+    };
+
+    // ===== تسجيل الدخول =====
+    $("loginBtn").onclick = async () => {
+      $("authMsg").textContent = "";
+      try {
+        await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+      } catch (e) {
+        $("authMsg").textContent = errorText(e.code);
+      }
+    };
+
+    // ===== تسجيل الخروج =====
+    $("logoutBtn").onclick = () => signOut(auth);
+
+    // ===== Create: إضافة موعد =====
+    $("addBtn").onclick = async () => {
+      $("appMsg").textContent = "";
+      const title = $("apptTitle").value.trim();
+      const date = $("apptDate").value;
+      const time = $("apptTime").value;
+      if (!title || !date || !time) {
+        $("appMsg").textContent = "عبّي سبب الموعد والتاريخ والوقت.";
+        return;
+      }
+      try {
+        await addDoc(collection(db, "appointments"), {
+          title,
+          date,
+          time,
+          notes: $("apptNotes").value.trim(),
+          uid: auth.currentUser.uid,   // مهم للـ Security Rules
+          createdAt: serverTimestamp()
+        });
+        $("apptTitle").value = "";
+        $("apptDate").value = "";
+        $("apptTime").value = "";
+        $("apptNotes").value = "";
+      } catch (e) {
+        $("appMsg").textContent = errorText(e.code);
+      }
+    };
+
+    // ===== Read: عرض مواعيد المستخدم فقط (تحديث مباشر) =====
+    function listenToAppointments(uid) {
+      const q = query(collection(db, "appointments"), where("uid", "==", uid));
+      unsubscribe = onSnapshot(q, (snapshot) => {
+        const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        // ترتيب حسب التاريخ والوقت
+        items.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+        renderAppointments(items);
+      }, (e) => {
+        $("appMsg").textContent = errorText(e.code);
+      });
+    }
+
+    function renderAppointments(items) {
+      const list = $("appointmentsList");
+      list.innerHTML = "";
+      if (items.length === 0) {
+        list.innerHTML = "<p>لا توجد مواعيد بعد.</p>";
+        return;
+      }
+      items.forEach(item => {
+        const div = document.createElement("div");
+        div.className = "appointment";
+        div.innerHTML = `
+          <strong></strong><br>
+          📅 <span class="d"></span> &nbsp; ⏰ <span class="t"></span>
+          <p class="n"></p>
+          <!-- TODO (أحمد عواقلة): أزرار تعديل وحذف هنا
+               updateDoc(doc(db, "appointments", item.id), {...})
+               deleteDoc(doc(db, "appointments", item.id)) -->
+        `;
+        // textContent لمنع إدخال كود HTML من المستخدم
+        div.querySelector("strong").textContent = item.title;
+        div.querySelector(".d").textContent = item.date;
+        div.querySelector(".t").textContent = item.time;
+        div.querySelector(".n").textContent = item.notes || "";
+        list.appendChild(div);
+      });
+    }
+
+    // ===== onAuthStateChanged: التبديل بين الدخول والمواعيد =====
+    onAuthStateChanged(auth, (user) => {
+      if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+      if (user) {
+        $("authBox").classList.add("hidden");
+        $("appBox").classList.remove("hidden");
+        $("userEmail").textContent = user.email;
+        listenToAppointments(user.uid);
+      } else {
+        $("authBox").classList.remove("hidden");
+        $("appBox").classList.add("hidden");
+        $("appointmentsList").innerHTML = "";
+      }
+    });
+  </script>
+</body>
+</html>
