@@ -6,54 +6,118 @@
   <title>نظام حجز المواعيد</title>
   <style>
     * { box-sizing: border-box; }
+    :root {
+      --primary: #1e5aa8;
+      --primary-dark: #154478;
+      --danger: #c0392b;
+      --danger-dark: #992d22;
+      --muted: #6c757d;
+      --border: #dde3ec;
+      --bg: #eef2f8;
+    }
     body {
       font-family: Tahoma, Arial, sans-serif;
-      background: #f2f5f9;
+      background: linear-gradient(180deg, #dfe9f7 0%, var(--bg) 220px);
+      min-height: 100vh;
       margin: 0;
       padding: 20px;
       color: #222;
     }
     .container {
-      max-width: 600px;
+      max-width: 640px;
       margin: 0 auto;
       background: #fff;
-      padding: 24px;
-      border-radius: 12px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+      padding: 28px;
+      border-radius: 16px;
+      box-shadow: 0 8px 28px rgba(30, 90, 168, 0.15);
     }
-    h1 { text-align: center; color: #1e5aa8; margin-top: 0; }
-    h2 { color: #1e5aa8; font-size: 1.1rem; }
+    h1 {
+      text-align: center;
+      color: var(--primary);
+      margin-top: 0;
+      padding-bottom: 14px;
+      border-bottom: 3px solid var(--primary);
+    }
+    h2 { color: var(--primary); font-size: 1.1rem; margin: 22px 0 8px; }
     input, textarea {
       width: 100%;
-      padding: 10px;
+      padding: 11px 12px;
       margin: 6px 0 12px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
+      border: 1px solid #ccd3de;
+      border-radius: 10px;
       font-size: 1rem;
       font-family: inherit;
+      background: #fcfdff;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(30, 90, 168, 0.18);
     }
     button {
-      padding: 10px 16px;
+      padding: 10px 18px;
       border: none;
-      border-radius: 8px;
-      background: #1e5aa8;
+      border-radius: 10px;
+      background: var(--primary);
       color: #fff;
       font-size: 1rem;
+      font-family: inherit;
       cursor: pointer;
       margin-left: 6px;
+      transition: background .15s, transform .05s;
     }
-    button.secondary { background: #6c757d; }
-    .msg { color: #c0392b; min-height: 20px; }
-    .top-bar { display: flex; justify-content: space-between; align-items: center; }
-    .appointment {
-      border: 1px solid #e1e6ee;
+    button:hover { background: var(--primary-dark); }
+    button:active { transform: scale(0.97); }
+    button.secondary { background: var(--muted); }
+    button.secondary:hover { background: #565e64; }
+    .msg { color: var(--danger); min-height: 20px; }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: #f3f7fd;
+      border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 10px;
-      background: #fafcff;
+      padding: 8px 12px;
     }
-    .appointment strong { color: #1e5aa8; }
+    #userEmail { font-size: 0.9rem; color: #444; word-break: break-all; }
+    .appointment {
+      border: 1px solid var(--border);
+      border-right: 5px solid var(--primary);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+      background: #fafcff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+    }
+    .appointment strong { color: var(--primary); font-size: 1.05rem; }
+    .appointment .n { color: #555; margin: 8px 0 0; white-space: pre-wrap; }
+    .appointment.editing { border-right-color: #e67e22; background: #fff8f0; }
+    .actions { display: flex; gap: 8px; margin-top: 12px; }
+    .actions button { padding: 7px 14px; font-size: 0.9rem; margin: 0; }
+    .actions .edit-btn { background: #2e86de; }
+    .actions .edit-btn:hover { background: #1f6dbd; }
+    .actions .delete-btn { background: var(--danger); }
+    .actions .delete-btn:hover { background: var(--danger-dark); }
+    .form-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+    .form-buttons button { margin: 0; }
+    .edit-banner {
+      background: #fff3e0;
+      border: 1px solid #f5c98a;
+      color: #8a5200;
+      padding: 8px 12px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+    }
+    .empty { text-align: center; color: var(--muted); padding: 16px 0; }
     .hidden { display: none; }
+    @media (max-width: 480px) {
+      body { padding: 10px; }
+      .container { padding: 18px; }
+    }
   </style>
 </head>
 <body>
@@ -77,12 +141,16 @@
         <button id="logoutBtn" class="secondary">تسجيل الخروج</button>
       </div>
 
-      <h2>حجز موعد جديد</h2>
+      <h2 id="formTitle">حجز موعد جديد</h2>
+      <div id="editBanner" class="edit-banner hidden">أنت الآن تعدّل موعداً موجوداً. عدّل البيانات ثم اضغط «حفظ التعديل».</div>
       <input type="text" id="apptTitle" placeholder="سبب الموعد (مثلاً: مراجعة، استشارة)" />
       <input type="date" id="apptDate" />
       <input type="time" id="apptTime" />
       <textarea id="apptNotes" rows="2" placeholder="ملاحظات (اختياري)"></textarea>
-      <button id="addBtn">حجز الموعد</button>
+      <div class="form-buttons">
+        <button id="addBtn">حجز الموعد</button>
+        <button id="cancelEditBtn" class="secondary hidden">إلغاء التعديل</button>
+      </div>
       <p class="msg" id="appMsg"></p>
 
       <h2>مواعيدي</h2>
@@ -97,8 +165,8 @@
       signOut, onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
-      getFirestore, collection, addDoc, query, where, onSnapshot, serverTimestamp
-      // للتعديل والحذف لاحقاً: doc, updateDoc, deleteDoc
+      getFirestore, collection, addDoc, query, where, onSnapshot, serverTimestamp,
+      doc, updateDoc, deleteDoc
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     // ===== firebaseConfig: إعدادات الربط مع مشروع Firebase =====
@@ -117,6 +185,7 @@
 
     const $ = (id) => document.getElementById(id);
     let unsubscribe = null; // لإيقاف متابعة المواعيد عند الخروج
+    let editingId = null;   // معرّف الموعد الذي يتم تعديله حالياً (null = حجز جديد)
 
     // ===== رسائل أخطاء واضحة بالعربي =====
     function errorText(code) {
@@ -157,7 +226,43 @@
     // ===== تسجيل الخروج =====
     $("logoutBtn").onclick = () => signOut(auth);
 
-    // ===== Create: إضافة موعد =====
+    // ===== أدوات النموذج: وضع الحجز ووضع التعديل =====
+    function clearForm() {
+      $("apptTitle").value = "";
+      $("apptDate").value = "";
+      $("apptTime").value = "";
+      $("apptNotes").value = "";
+    }
+
+    function exitEditMode() {
+      editingId = null;
+      clearForm();
+      $("formTitle").textContent = "حجز موعد جديد";
+      $("addBtn").textContent = "حجز الموعد";
+      $("cancelEditBtn").classList.add("hidden");
+      $("editBanner").classList.add("hidden");
+      document.querySelectorAll(".appointment.editing").forEach(el => el.classList.remove("editing"));
+    }
+
+    function enterEditMode(item, card) {
+      editingId = item.id;
+      $("apptTitle").value = item.title || "";
+      $("apptDate").value = item.date || "";
+      $("apptTime").value = item.time || "";
+      $("apptNotes").value = item.notes || "";
+      $("formTitle").textContent = "تعديل الموعد";
+      $("addBtn").textContent = "حفظ التعديل";
+      $("cancelEditBtn").classList.remove("hidden");
+      $("editBanner").classList.remove("hidden");
+      $("appMsg").textContent = "";
+      document.querySelectorAll(".appointment.editing").forEach(el => el.classList.remove("editing"));
+      if (card) card.classList.add("editing");
+      $("formTitle").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    $("cancelEditBtn").onclick = () => { $("appMsg").textContent = ""; exitEditMode(); };
+
+    // ===== Create + Update: إضافة موعد جديد أو حفظ التعديل =====
     $("addBtn").onclick = async () => {
       $("appMsg").textContent = "";
       const title = $("apptTitle").value.trim();
@@ -167,23 +272,39 @@
         $("appMsg").textContent = "عبّي سبب الموعد والتاريخ والوقت.";
         return;
       }
+      const notes = $("apptNotes").value.trim();
       try {
-        await addDoc(collection(db, "appointments"), {
-          title,
-          date,
-          time,
-          notes: $("apptNotes").value.trim(),
-          uid: auth.currentUser.uid,   // مهم للـ Security Rules
-          createdAt: serverTimestamp()
-        });
-        $("apptTitle").value = "";
-        $("apptDate").value = "";
-        $("apptTime").value = "";
-        $("apptNotes").value = "";
+        if (editingId) {
+          // Update: نعدّل الحقول فقط ولا نلمس uid حتى تبقى الـ Rules سليمة
+          await updateDoc(doc(db, "appointments", editingId), { title, date, time, notes });
+          exitEditMode();
+        } else {
+          await addDoc(collection(db, "appointments"), {
+            title,
+            date,
+            time,
+            notes,
+            uid: auth.currentUser.uid,   // مهم للـ Security Rules
+            createdAt: serverTimestamp()
+          });
+          clearForm();
+        }
       } catch (e) {
         $("appMsg").textContent = errorText(e.code);
       }
     };
+
+    // ===== Delete: حذف موعد بعد تأكيد =====
+    async function deleteAppointment(item) {
+      if (!confirm("هل أنت متأكد من حذف هذا الموعد؟\n" + item.title + " - " + item.date)) return;
+      $("appMsg").textContent = "";
+      try {
+        await deleteDoc(doc(db, "appointments", item.id));
+        if (editingId === item.id) exitEditMode();
+      } catch (e) {
+        $("appMsg").textContent = errorText(e.code);
+      }
+    }
 
     // ===== Read: عرض مواعيد المستخدم فقط (تحديث مباشر) =====
     function listenToAppointments(uid) {
@@ -192,6 +313,8 @@
         const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
         // ترتيب حسب التاريخ والوقت
         items.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+        // إذا انحذف الموعد الذي يتم تعديله (مثلاً من جهاز آخر) نخرج من وضع التعديل
+        if (editingId && !items.some(i => i.id === editingId)) exitEditMode();
         renderAppointments(items);
       }, (e) => {
         $("appMsg").textContent = errorText(e.code);
@@ -202,25 +325,28 @@
       const list = $("appointmentsList");
       list.innerHTML = "";
       if (items.length === 0) {
-        list.innerHTML = "<p>لا توجد مواعيد بعد.</p>";
+        list.innerHTML = '<p class="empty">لا توجد مواعيد بعد.</p>';
         return;
       }
       items.forEach(item => {
         const div = document.createElement("div");
-        div.className = "appointment";
+        div.className = "appointment" + (item.id === editingId ? " editing" : "");
         div.innerHTML = `
           <strong></strong><br>
           📅 <span class="d"></span> &nbsp; ⏰ <span class="t"></span>
           <p class="n"></p>
-          <!-- TODO (أحمد عواقلة): أزرار تعديل وحذف هنا
-               updateDoc(doc(db, "appointments", item.id), {...})
-               deleteDoc(doc(db, "appointments", item.id)) -->
+          <div class="actions">
+            <button class="edit-btn">✏️ تعديل</button>
+            <button class="delete-btn">🗑️ حذف</button>
+          </div>
         `;
         // textContent لمنع إدخال كود HTML من المستخدم
         div.querySelector("strong").textContent = item.title;
         div.querySelector(".d").textContent = item.date;
         div.querySelector(".t").textContent = item.time;
         div.querySelector(".n").textContent = item.notes || "";
+        div.querySelector(".edit-btn").onclick = () => enterEditMode(item, div);
+        div.querySelector(".delete-btn").onclick = () => deleteAppointment(item);
         list.appendChild(div);
       });
     }
@@ -228,6 +354,7 @@
     // ===== onAuthStateChanged: التبديل بين الدخول والمواعيد =====
     onAuthStateChanged(auth, (user) => {
       if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+      exitEditMode();
       if (user) {
         $("authBox").classList.add("hidden");
         $("appBox").classList.remove("hidden");
